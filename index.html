@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Full-Stack Blog</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+    body { background: #fdf4f8; color: #222; padding: 24px; }
+    .container { max-width: 850px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; background: #fff; padding: 16px 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    h1 { font-size: 22px; color: #b8326a; cursor: pointer; }
+    .auth-box, .card, .detail-box { background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 20px; }
+    input, textarea { width: 100%; padding: 10px 12px; margin: 8px 0 14px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; }
+    textarea { min-height: 110px; resize: vertical; }
+    button { background: #d64582; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+    button:hover { background: #b8326a; }
+    button.secondary { background: #666; }
+    button.secondary:hover { background: #444; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .blog-item { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 14px; cursor: pointer; transition: transform 0.15s; }
+    .blog-item:hover { transform: translateY(-2px); }
+    .blog-title { font-size: 18px; font-weight: bold; color: #b8326a; margin-bottom: 6px; }
+    .blog-meta { font-size: 12px; color: #777; margin-bottom: 10px; }
+    .blog-preview { font-size: 14px; color: #444; line-height: 1.5; }
+    .detail-content { font-size: 15px; line-height: 1.7; color: #333; white-space: pre-line; margin: 14px 0 20px; }
+    .hidden { display: none; }
+    .msg { margin-top: 8px; font-size: 13px; color: #b8326a; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1 onclick="showHome()">My Blog</h1>
+      <div id="userStatus"></div>
+    </header>
+
+    <div id="homeView">
+      <div id="authSection" class="auth-box">
+        <div class="row" style="margin-bottom: 12px;">
+          <button onclick="switchAuthMode('login')">Login</button>
+          <button class="secondary" onclick="switchAuthMode('register')">Register</button>
+        </div>
+
+        <form id="loginForm">
+          <h3>Login</h3>
+          <input type="email" id="loginEmail" placeholder="Email" required />
+          <input type="password" id="loginPassword" placeholder="Password" required />
+          <button type="submit">Login</button>
+          <div id="loginMsg" class="msg"></div>
+        </form>
+
+        <form id="registerForm" class="hidden">
+          <h3>Register</h3>
+          <input type="text" id="regName" placeholder="Full Name" required />
+          <input type="email" id="regEmail" placeholder="Email" required />
+          <input type="password" id="regPassword" placeholder="Password" required />
+          <button type="submit">Create Account</button>
+          <div id="registerMsg" class="msg"></div>
+        </form>
+      </div>
+
+      <div id="createBlogSection" class="card hidden">
+        <h3>Write a New Blog</h3>
+        <form id="blogForm">
+          <input type="text" id="blogTitle" placeholder="Blog Title" required />
+          <textarea id="blogContent" placeholder="Write your blog content..." required></textarea>
+          <button type="submit">Publish Blog</button>
+          <div id="blogMsg" class="msg"></div>
+        </form>
+      </div>
+
+      <h2 style="margin-bottom: 14px; font-size: 19px;">All Blogs</h2>
+      <div id="blogsList">Loading...</div>
+    </div>
+
+    <div id="detailView" class="detail-box hidden">
+      <button class="secondary" onclick="showHome()" style="margin-bottom: 16px;">Back to All Blogs</button>
+      <div id="blogDetailContent"></div>
+    </div>
+  </div>
+<script>
+    const API_URL = 'https://full-stuck.onrender.com/api';
+    let currentUser = JSON.parse(localStorage.getItem('blogUser')) || null;
+    let authToken = localStorage.getItem('token') || null;
+
+    function updateUI() {
+      const userStatus = document.getElementById('userStatus');
+      const authSection = document.getElementById('authSection');
+      const createBlogSection = document.getElementById('createBlogSection');
+
+      if (currentUser) {
+        userStatus.innerHTML = `<span style="margin-right:10px;font-size:14px;">Hi, <b>${currentUser.name}</b></span><button class="secondary" onclick="logout()">Logout</button>`;
+        authSection.classList.add('hidden');
+        createBlogSection.classList.remove('hidden');
+      } else {
+        userStatus.innerHTML = `<span style="font-size:13px;color:#666;">Guest</span>`;
+        authSection.classList.remove('hidden');
+        createBlogSection.classList.add('hidden');
+      }
+    }
+
+    function switchAuthMode(mode) {
+      document.getElementById('loginForm').classList.toggle('hidden', mode !== 'login');
+      document.getElementById('registerForm').classList.toggle('hidden', mode !== 'register');
+    }
+
+    function logout() {
+      currentUser = null;
+      authToken = null;
+      localStorage.removeItem('blogUser');
+      localStorage.removeItem('token');
+      updateUI();
+    }
+
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('regName').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const password = document.getElementById('regPassword').value.trim();
+      const msgEl = document.getElementById('registerMsg');
+
+      const res = await fetch(`${API_URL}/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password })
+      });
+      const data = await res.json();
+      msgEl.textContent = data.message;
+
+      if (res.ok) {
+        currentUser = data.user;
+        authToken = data.token;
+        localStorage.setItem('blogUser', JSON.stringify(currentUser));
+        if (data.token) localStorage.setItem('token', data.token);
+        e.target.reset();
+        updateUI();
+      }
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value.trim();
+      const msgEl = document.getElementById('loginMsg');
+
+      const res = await fetch(`${API_URL}/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      msgEl.textContent = data.message;
+
+      if (res.ok) {
+        currentUser = data.user;
+        authToken = data.token;
+        localStorage.setItem('blogUser', JSON.stringify(currentUser));
+        if (data.token) localStorage.setItem('token', data.token);
+        e.target.reset();
+        updateUI();
+      }
+    });
+
+    document.getElementById('blogForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = document.getElementById('blogTitle').value.trim();
+      const content = document.getElementById('blogContent').value.trim();
+      const msgEl = document.getElementById('blogMsg');
+ 
+const headers = { 'Content-Type': 'application/json' };
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+      const res = await fetch(`${API_URL}/blogs`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          title,
+          content,
+          author: currentUser ? currentUser.name : 'Anonymous'
+        })
+      });
+      const data = await res.json();
+      msgEl.textContent = data.message;
+
+      if (res.ok) {
+        e.target.reset();
+        loadBlogs();
+      }
+    });
+
+    async function loadBlogs() {
+      const listEl = document.getElementById('blogsList');
+      try {
+        const res = await fetch(`${API_URL}/blogs`);
+        const blogs = await res.json();
+
+        if (!blogs.length) {
+          listEl.innerHTML = '<p style="color:#666;">No blogs yet. Create the first one!</p>';
+          return;
+        }
+listEl.innerHTML = blogs.map(blog => `
+          <div class="blog-item" onclick="openBlogDetail('${blog._id}')">
+            <div class="blog-title">${escapeHtml(blog.title)}</div>
+            <div class="blog-meta">By ${escapeHtml(blog.author?.name || blog.author || 'Anonymous')} • ${new Date(blog.createdAt).toLocaleDateString()}</div>
+            <div class="blog-preview">${escapeHtml(blog.content.slice(0, 140))}${blog.content.length > 140 ? '...' : ''}</div>
+          </div>
+        `).join('');
+      } catch (err) {
+        listEl.innerHTML = '<p style="color:red;">Failed to load blogs. Make sure backend server is running.</p>';
+      }
+    }
+
+    async function openBlogDetail(id) {
+      document.getElementById('homeView').classList.add('hidden');
+      document.getElementById('detailView').classList.remove('hidden');
+      const detailEl = document.getElementById('blogDetailContent');
+      detailEl.innerHTML = '<p>Loading blog details...</p>';
+
+      try {
+        const res = await fetch(`${API_URL}/blogs/${id}`);
+        const blog = await res.json();
+
+        if (!res.ok) {
+          detailEl.innerHTML = `<p style="color:red;">${escapeHtml(blog.message || 'Blog not found')}</p>`;
+          return;
+        }
+
+       
+          detailEl.innerHTML =
+  '<h2 style="font-size:24px;color:#b8326a;margin-bottom:8px;">' + escapeHtml(blog.title) + '</h2>' +
+   '<div class="blog-meta">By ' + escapeHtml((blog.author && blog.author.name) || blog.author || 'Anonymous') + '</div>' +
+  '<div class="detail-content">' + escapeHtml(blog.content) + '</div>' +
+  '<div style="margin-top:16px;display:flex;gap:10px;">' +
+  '<button onclick="editBlog(\'' + blog._id + '\')">Edit</button>' +
+  '<button onclick="deleteBlog(\'' + blog._id + '\')">Delete</button>' +
+  '</div>';
+ 
+      } catch (err) {
+        detailEl.innerHTML = '<p style="color:red;">Error loading blog details.</p>';
+      }
+    }
+
+    function showHome() {
+      document.getElementById('detailView').classList.add('hidden');
+      document.getElementById('homeView').classList.remove('hidden');
+      loadBlogs();
+    }
+
+ 
+
+ async function deleteBlog(id) {
+  if (!confirm('Are you sure you want to delete this blog?')) return;
+  try {
+    const headers = {};
+    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
+    const res = await fetch(API_URL + '/blogs/' + id, {
+      method: 'DELETE',
+      headers
+    });
+
+    if (res.ok) {
+      showHome();
+    } else {
+      alert('Error deleting blog');
+    }
+  } catch (err) {
+    alert('Error deleting blog');
+  }
+}
+
+async function editBlog(id) {
+  const title = prompt('New title:');
+  if (!title) return;
+  const content = prompt('New content:');
+  if (!content) return;
+
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
+    const res = await fetch(API_URL + '/blogs/' + id, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ title, content })
+    });
+
+    if (res.ok) {
+      showHome();
+    } else {
+      alert('Error updating blog');
+    }
+  } catch (err) {
+    alert('Error updating blog');
+  }
+}
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    updateUI();
+    loadBlogs();
+  </script>
+</body>
+</html>
